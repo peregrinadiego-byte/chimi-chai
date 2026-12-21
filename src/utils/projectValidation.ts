@@ -43,6 +43,10 @@ export function validateAndNormalizeProject(raw: unknown): ValidationResult {
     location: typeof p.location === 'string' ? p.location : '',
     date: typeof p.date === 'string' ? p.date : new Date().toISOString().slice(0, 10),
     currency: typeof p.currency === 'string' ? p.currency : 'MXN',
+    discipline:
+      p.discipline === 'arquitectura' || p.discipline === 'urbano' || p.discipline === 'interiores'
+        ? p.discipline
+        : 'arquitectura',
     markupConfig: { ...INITIAL_PROJECT.markupConfig, ...(isObj(p.markupConfig) ? p.markupConfig : {}) },
     fsrConfig: { ...INITIAL_PROJECT.fsrConfig, ...(isObj(p.fsrConfig) ? p.fsrConfig : {}) },
     wbs: p.wbs,

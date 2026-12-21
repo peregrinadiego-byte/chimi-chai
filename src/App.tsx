@@ -14,7 +14,7 @@ import { APUInspector } from './components/APUInspector';
 import { MarkupModal } from './components/MarkupModal';
 import { ResourceExplosionModal } from './components/ResourceExplosionModal';
 import { ProjectManagerModal } from './components/ProjectManagerModal';
-import { FSRConfig, MarkupConfig, MatrixConcept, MatrixItem, Project, Resource, WBSNode, ScheduleTask } from './types/apu';
+import { Discipline, FSRConfig, MarkupConfig, MatrixConcept, MatrixItem, Project, Resource, WBSNode, WorkspaceMode, ScheduleTask } from './types/apu';
 import { INITIAL_PROJECT, MASTER_RESOURCES } from './data/seedData';
 import { recalculateProject } from './utils/calculations';
 import { exportBudgetToCSV, exportBudgetToExcelHTML, exportEstimatesToCSV, exportOperationsToCSV, exportScheduleToCSV } from './utils/exportUtils';
@@ -26,6 +26,7 @@ import { ResourcesView } from './components/ResourcesView';
 import { HonorariosView } from './components/HonorariosView';
 import { TemplateSelectorModal } from './components/TemplateSelectorModal';
 import { GeneratorsView } from './components/GeneratorsView';
+import { HomeWizardView } from './components/HomeWizardView';
 import { loadPersistedProject, loadPersistedResources, saveProject, saveResources } from './utils/persistence';
 import { validateAndNormalizeProject } from './utils/projectValidation';
 
@@ -57,7 +58,33 @@ export default function App() {
   });
 
   // UI state
-  const [activeTab, setActiveTab] = useState<ActiveTab>('wbs');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('inicio');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => {
+    try {
+      const saved = localStorage.getItem('ezapu_workspace_mode');
+      return saved === 'expert' ? 'expert' : 'guided';
+    } catch {
+      return 'guided';
+    }
+  });
+  const handleToggleWorkspaceMode = () => {
+    setWorkspaceMode((prev) => {
+      const next: WorkspaceMode = prev === 'guided' ? 'expert' : 'guided';
+      try {
+        localStorage.setItem('ezapu_workspace_mode', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const handleSelectDiscipline = (discipline: Discipline) => {
+    handleUpdateProject({
+      ...project,
+      discipline,
+      lastModified: new Date().toISOString(),
+    });
+  };
   const [selectedConceptId, setSelectedConceptId] = useState<string>('con_trazo');
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [isCatalogPinned, setIsCatalogPinned] = useState(false);
@@ -386,15 +413,30 @@ export default function App() {
         onExportExcel={() => exportBudgetToExcelHTML(project)}
         onExportCSV={() => exportBudgetToCSV(project)}
         hasSelectedConcept={Boolean(selectedConceptId && project.concepts[selectedConceptId])}
+        workspaceMode={workspaceMode}
+        onToggleWorkspaceMode={handleToggleWorkspaceMode}
       />
 
       {/* Main Content Area */}
       <main
         className={`flex-1 transition-all duration-200 ease-out ${
           isCatalogOpen && isCatalogPinned ? 'mr-96' : 'mr-0'
-        } lg:pl-52`}
+        } lg:pl-56`}
       >
         <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6">
+          {activeTab === 'inicio' && (
+            <HomeWizardView
+              project={project}
+              resources={resources}
+              workspaceMode={workspaceMode}
+              onSelectDiscipline={handleSelectDiscipline}
+              onSelectTab={setActiveTab}
+              onOpenProjectsModal={() => setShowProjectsModal(true)}
+              onOpenTemplatesModal={() => setShowTemplatesModal(true)}
+              onToggleWorkspaceMode={handleToggleWorkspaceMode}
+            />
+          )}
+
           {activeTab === 'honorarios' && (
             <HonorariosView onTransferToProject={handleTransferFromHonorarios} />
           )}
@@ -428,6 +470,7 @@ export default function App() {
               onUpdateProject={handleUpdateProject}
               selectedConceptId={selectedConceptId}
               onSelectConcept={handleSelectConcept}
+              workspaceMode={workspaceMode}
             />
           )}
 

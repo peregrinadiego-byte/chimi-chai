@@ -13,7 +13,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --import tsx/esm tests/schedule.test.ts && node --import tsx/esm tests/phase1.test.ts",
+    "test": "node --import tsx/esm tests/schedule.test.ts && node --import tsx/esm tests/phase1.test.ts && node --import tsx/esm tests/phase2.test.ts",
     "desktop:dev": "npm run build -- --base ./ && electron desktop/main.cjs",
     "desktop:build": "npm run build -- --base ./ && electron-builder",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",

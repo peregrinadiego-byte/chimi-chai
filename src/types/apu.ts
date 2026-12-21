@@ -94,6 +94,9 @@ export interface FSRConfig {
   calculatedFSR: number; // Factor resultante (ej. 1.72)
 }
 
+export type Discipline = 'arquitectura' | 'urbano' | 'interiores';
+export type WorkspaceMode = 'guided' | 'expert';
+
 export interface Project {
   id: string;
   name: string;
@@ -102,6 +105,8 @@ export interface Project {
   location: string;
   date: string;
   currency: string;
+  discipline?: Discipline;
+  enabledExtraModules?: string[];
   markupConfig: MarkupConfig;
   fsrConfig: FSRConfig;
   wbs: WBSNode[];
@@ -131,6 +136,9 @@ export interface GeneratorRow {
   piezas: number;
   subtotal: number;
   observaciones?: string;
+  values?: Record<string, number | string>;
+  sign?: 'suma' | 'resta';
+  customFormula?: string;
 }
 
 export interface GeneratorSheet {
@@ -151,6 +159,8 @@ export interface GeneratorSheet {
   responsableContratante?: string;
   /** Nombre base del formato institucional usado para exportar la ficha. */
   templateName?: string;
+  /** ID de la plantilla declarativa seleccionada para esta ficha. */
+  templateId?: string;
 }
 
 export interface ProfessionalFees {

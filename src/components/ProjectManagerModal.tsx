@@ -5,7 +5,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Plus, Download, Upload, RotateCcw, Check, Building2 } from 'lucide-react';
-import { Project, Resource } from '../types/apu';
+import { Discipline, Project, Resource } from '../types/apu';
 import { PROJECT_BUNDLE_VERSION, validateAndNormalizeProject } from '../utils/projectValidation';
 import { INITIAL_PROJECT } from '../data/seedData';
 import { downloadFile } from '../utils/exportUtils';
@@ -32,6 +32,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   const [client, setClient] = useState(currentProject.client);
   const [location, setLocation] = useState(currentProject.location);
   const [currency, setCurrency] = useState(currentProject.currency || 'MXN');
+  const [discipline, setDiscipline] = useState<Discipline>(currentProject.discipline || 'arquitectura');
   const [message, setMessage] = useState('');
 
   // Electron/Linux can leave the renderer without keyboard focus after a
@@ -56,6 +57,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
     setClient(currentProject.client);
     setLocation(currentProject.location);
     setCurrency(currentProject.currency || 'MXN');
+    setDiscipline(currentProject.discipline || 'arquitectura');
   }, [currentProject.id]);
 
   if (!isOpen) return null;
@@ -69,6 +71,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
       client,
       location,
       currency,
+      discipline,
       lastModified: new Date().toISOString(),
     });
     onClose();
@@ -120,6 +123,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
         location: 'México',
         date: new Date().toISOString().slice(0, 10),
         currency: 'MXN',
+        discipline,
         markupConfig: { ...currentProject.markupConfig },
         fsrConfig: { ...currentProject.fsrConfig },
         wbs: [
@@ -218,6 +222,19 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
                 className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-medium mb-1">Especialidad / Espacio de Trabajo</label>
+            <select
+              value={discipline}
+              onChange={(e) => setDiscipline(e.target.value as Discipline)}
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md"
+            >
+              <option value="arquitectura">Arquitectura y Edificación</option>
+              <option value="urbano">Diseño Urbano y Espacio Público</option>
+              <option value="interiores">Diseño de Interiores</option>
+            </select>
           </div>
 
           <div className="pt-2 flex justify-end">

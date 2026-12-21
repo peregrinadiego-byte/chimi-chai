@@ -5,6 +5,7 @@
 
 import React, { useState } from 'react';
 import {
+  Home,
   Calculator,
   Layers,
   FileSpreadsheet,
@@ -12,13 +13,18 @@ import {
   SlidersHorizontal,
   Box,
   Download,
-  FileText
-  , TrendingUp, PanelRightClose, PanelRightOpen
+  FileText,
+  TrendingUp,
+  PanelRightClose,
+  PanelRightOpen,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
-import { Project } from '../types/apu';
-import { formatCurrency, getBudgetTotals } from '../utils/calculations';
+import { Project, WorkspaceMode } from '../types/apu';
+import { getWorkspaceConfig } from '../config/workspaces';
 
 export type ActiveTab =
+  | 'inicio'
   | 'honorarios'
   | 'wbs'
   | 'apu'
@@ -42,7 +48,31 @@ interface TopNavbarProps {
   onExportExcel: () => void;
   onExportCSV: () => void;
   hasSelectedConcept: boolean;
+  workspaceMode: WorkspaceMode;
+  onToggleWorkspaceMode: () => void;
 }
+
+interface NavItem {
+  id: ActiveTab;
+  phase: string;
+  defaultLabel: string;
+  icon: React.ReactNode;
+  requiresConcept?: boolean;
+}
+
+const ORDERED_NAV_ITEMS: NavItem[] = [
+  { id: 'inicio', phase: '0. Inicio', defaultLabel: 'Inicio y Guía', icon: <Home className="w-3.5 h-3.5 text-slate-700" /> },
+  { id: 'wbs', phase: '1. Definir', defaultLabel: 'Presupuesto', icon: <Layers className="w-3.5 h-3.5 text-blue-600" /> },
+  { id: 'generators', phase: '2. Cuantificar', defaultLabel: 'Generadores', icon: <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600" /> },
+  { id: 'resources', phase: '3. Costear', defaultLabel: 'Insumos', icon: <Box className="w-3.5 h-3.5 text-cyan-600" /> },
+  { id: 'apu', phase: '3. Costear', defaultLabel: 'Matriz APU', icon: <Calculator className="w-3.5 h-3.5 text-emerald-600" />, requiresConcept: true },
+  { id: 'explosion', phase: '3. Costear', defaultLabel: 'Explosión', icon: <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" /> },
+  { id: 'schedule', phase: '4. Planear', defaultLabel: 'Programa CPM', icon: <FileText className="w-3.5 h-3.5 text-orange-600" /> },
+  { id: 'estimates', phase: '5. Ejecutar', defaultLabel: 'Estimaciones', icon: <FileText className="w-3.5 h-3.5 text-emerald-600" /> },
+  { id: 'operations', phase: '5. Ejecutar', defaultLabel: 'Operación', icon: <Box className="w-3.5 h-3.5 text-amber-600" /> },
+  { id: 'earned', phase: '5. Ejecutar', defaultLabel: 'Valor Ganado', icon: <TrendingUp className="w-3.5 h-3.5 text-violet-600" /> },
+  { id: 'honorarios', phase: 'Independiente', defaultLabel: 'Honorarios', icon: <Calculator className="w-3.5 h-3.5 text-indigo-600" /> },
+];
 
 export const TopNavbar: React.FC<TopNavbarProps> = ({
   project,
@@ -54,174 +84,144 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   onOpenProjectsModal,
   onOpenTemplatesModal,
   onExportExcel,
-  onExportCSV,
   hasSelectedConcept,
+  workspaceMode,
+  onToggleWorkspaceMode,
 }) => {
   const [isModulesCollapsed, setIsModulesCollapsed] = useState(false);
+  const [showMoreTools, setShowMoreTools] = useState(false);
+  const workspace = getWorkspaceConfig(project.discipline);
+
+  const hiddenSet = new Set(workspaceMode === 'guided' ? workspace.hiddenByDefaultInGuided : []);
+  const primaryItems = ORDERED_NAV_ITEMS.filter((item) => !hiddenSet.has(item.id));
+  const extraItems = ORDERED_NAV_ITEMS.filter((item) => hiddenSet.has(item.id));
+
+  const renderNavButton = (item: NavItem) => {
+    const disabled = Boolean(item.requiresConcept && !hasSelectedConcept);
+    const label = workspace.tabLabels[item.id] || item.defaultLabel;
+    const isActive = activeTab === item.id;
+    return (
+      <button
+        key={item.id}
+        onClick={() => onSelectTab(item.id)}
+        disabled={disabled}
+        title={label}
+        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap shrink-0 text-left ${
+          isActive
+            ? 'bg-white text-slate-900 font-bold shadow-2xs'
+            : disabled
+            ? 'text-slate-300 cursor-not-allowed'
+            : 'hover:text-slate-900 hover:bg-white/60'
+        }`}
+      >
+        {item.icon}
+        {!isModulesCollapsed && <span className="truncate">{label}</span>}
+      </button>
+    );
+  };
+
+  let lastPhase = '';
 
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
       <div className="w-full px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
-        {/* Left Side: Brand & Active Project Badge */}
+        {/* Left Side: Brand, Active Project & Specialty Badge */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onSelectTab('inicio')}
+            className="flex items-center gap-2 hover:opacity-90"
+            title="Ir a Inicio y Guía"
+          >
             <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-xs">
               EZ
             </div>
             <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
               EZ-APU
             </span>
-          </div>
+          </button>
 
           <span className="text-slate-300">/</span>
 
           <button
             onClick={onOpenProjectsModal}
             title="Gestionar o cambiar proyecto"
-            className="group flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-md hover:bg-slate-100 transition-colors max-w-[220px] truncate border border-slate-200/60"
+            className="group flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-md hover:bg-slate-100 transition-colors max-w-[200px] truncate border border-slate-200/60"
           >
             <FolderKanban className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="font-semibold truncate">{project.name}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab('inicio')}
+            title="Cambiar espacio de trabajo por especialidad"
+            className={`hidden sm:inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full border ${workspace.accentBadge}`}
+          >
+            {workspace.shortName}
+          </button>
         </div>
 
-        {/* Right Side: All Modules and Action Buttons Grouped */}
+        {/* Right Side: Modules Sidebar & Action Buttons */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar justify-end flex-1">
-          {/* Main Navigation Modules */}
-          <div className={`fixed left-3 top-[4.5rem] z-40 flex flex-col gap-1 text-xs font-medium text-slate-600 bg-white/95 backdrop-blur p-1.5 rounded-xl border border-slate-200 shadow-lg max-h-[calc(100vh-5.5rem)] overflow-y-auto ${isModulesCollapsed ? 'w-12' : 'w-48'}`}>
-            <button
-              type="button"
-              onClick={() => setIsModulesCollapsed((current) => !current)}
-              className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-slate-600 hover:bg-slate-100 border-b border-slate-200"
-              title={isModulesCollapsed ? 'Mostrar módulos' : 'Contraer módulos'}
-              aria-label={isModulesCollapsed ? 'Mostrar módulos' : 'Contraer módulos'}
-            >
-              {isModulesCollapsed ? <PanelRightOpen className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
-              {!isModulesCollapsed && <span className="font-semibold">Módulos</span>}
-            </button>
-            <nav className={`flex gap-1 text-xs font-medium bg-slate-100/80 p-1 rounded-lg border border-slate-200/80 ${isModulesCollapsed ? 'flex-col' : 'flex-col'}`}>
-            <button
-              onClick={() => onSelectTab('honorarios')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'honorarios'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5 text-indigo-600" />
-              {!isModulesCollapsed && <span>Honorarios</span>}
-            </button>
+          {/* Phase-Ordered Sidebar */}
+          <div
+            className={`fixed left-3 top-[4.5rem] z-40 flex flex-col gap-1 text-xs font-medium text-slate-600 bg-white/95 backdrop-blur p-1.5 rounded-xl border border-slate-200 shadow-lg max-h-[calc(100vh-5.5rem)] overflow-y-auto ${
+              isModulesCollapsed ? 'w-12' : 'w-52'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1 px-1 py-1 border-b border-slate-200">
+              <button
+                type="button"
+                onClick={() => setIsModulesCollapsed((current) => !current)}
+                className="flex items-center gap-1.5 px-1.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100"
+                title={isModulesCollapsed ? 'Mostrar módulos' : 'Contraer módulos'}
+                aria-label={isModulesCollapsed ? 'Mostrar módulos' : 'Contraer módulos'}
+              >
+                {isModulesCollapsed ? <PanelRightOpen className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
+                {!isModulesCollapsed && <span className="font-semibold">Flujo</span>}
+              </button>
+              {!isModulesCollapsed && (
+                <button
+                  type="button"
+                  onClick={onToggleWorkspaceMode}
+                  title="Alternar entre Modo Guiado y Modo Experto"
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  {workspaceMode === 'guided' ? 'Guiado' : 'Experto'}
+                </button>
+              )}
+            </div>
 
-            <button
-              onClick={() => onSelectTab('wbs')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'wbs'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5 text-blue-600" />
-              {!isModulesCollapsed && <span>Presupuesto</span>}
-            </button>
+            <nav className="flex flex-col gap-0.5 text-xs font-medium bg-slate-100/80 p-1 rounded-lg border border-slate-200/80">
+              {primaryItems.map((item) => {
+                const showPhaseHeader = !isModulesCollapsed && item.phase !== lastPhase;
+                lastPhase = item.phase;
+                return (
+                  <React.Fragment key={item.id}>
+                    {showPhaseHeader && (
+                      <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400 px-2 pt-2 pb-0.5">
+                        {item.phase}
+                      </div>
+                    )}
+                    {renderNavButton(item)}
+                  </React.Fragment>
+                );
+              })}
 
-            <button
-              onClick={() => onSelectTab('apu')}
-              disabled={!hasSelectedConcept}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'apu'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : hasSelectedConcept
-                  ? 'hover:text-slate-900 hover:bg-white/60'
-                  : 'text-slate-300 cursor-not-allowed'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5 text-emerald-600" />
-              {!isModulesCollapsed && <span>Matriz APU</span>}
-            </button>
-
-            <button
-              onClick={() => onSelectTab('generators')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'generators'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600" />
-              {!isModulesCollapsed && <span>Generadores</span>}
-            </button>
-
-            <button
-              onClick={() => onSelectTab('resources')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'resources'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <Box className="w-3.5 h-3.5 text-cyan-600" />
-              {!isModulesCollapsed && <span>Insumos</span>}
-            </button>
-
-            <button
-              onClick={() => onSelectTab('explosion')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'explosion'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" />
-              {!isModulesCollapsed && <span>Explosión</span>}
-            </button>
-
-            <button
-              onClick={() => onSelectTab('schedule')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'schedule'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5 text-orange-600" />
-              {!isModulesCollapsed && <span>Programa CPM</span>}
-            </button>
-
-            <button
-              onClick={() => onSelectTab('estimates')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'estimates'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5 text-emerald-600" />
-              {!isModulesCollapsed && <span>Estimaciones</span>}
-            </button>
-
-            <button
-              onClick={() => onSelectTab('operations')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'operations'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <Box className="w-3.5 h-3.5 text-amber-600" />
-              {!isModulesCollapsed && <span>Operación</span>}
-            </button>
-
-            <button
-              onClick={() => onSelectTab('earned')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'earned'
-                  ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                  : 'hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <TrendingUp className="w-3.5 h-3.5 text-violet-600" />
-              {!isModulesCollapsed && <span>Valor Ganado</span>}
-            </button>
+              {extraItems.length > 0 && (
+                <div className="pt-1 mt-1 border-t border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreTools((v) => !v)}
+                    className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    {!isModulesCollapsed && <span>Más herramientas ({extraItems.length})</span>}
+                    {showMoreTools ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                  </button>
+                  {showMoreTools && <div className="flex flex-col gap-0.5 mt-0.5">{extraItems.map(renderNavButton)}</div>}
+                </div>
+              )}
             </nav>
           </div>
 
@@ -230,7 +230,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             {onOpenTemplatesModal && (
               <button
                 onClick={onOpenTemplatesModal}
-                title="Cargar obra modelo desde Catálogo 2022"
+                title="Cargar obra modelo desde Catálogo"
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md border border-blue-200 transition-colors whitespace-nowrap"
               >
                 <Layers className="w-3.5 h-3.5 text-blue-600" />
