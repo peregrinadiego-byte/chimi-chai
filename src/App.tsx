@@ -27,8 +27,17 @@ import { HonorariosView } from './components/HonorariosView';
 import { TemplateSelectorModal } from './components/TemplateSelectorModal';
 import { GeneratorsView } from './components/GeneratorsView';
 import { HomeWizardView } from './components/HomeWizardView';
+import { AccountModal } from './components/AccountModal';
 import { loadPersistedProject, loadPersistedResources, saveProject, saveResources } from './utils/persistence';
 import { validateAndNormalizeProject } from './utils/projectValidation';
+import { authClient, isHttpEnvironment } from './lib/authClient';
+import {
+  SyncStatus,
+  checkCloudStatus,
+  getStoredCloudVersion,
+  hasPendingSync,
+  saveCloudProject,
+} from './utils/cloudSync';
 
 export default function App() {
   // Load Project from localStorage or default seed
@@ -93,6 +102,25 @@ export default function App() {
   const [showMarkupModal, setShowMarkupModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+
+  // Cloud auth & local-first sync state
+  const [cloudConfigured, setCloudConfigured] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const sessionHook = isHttpEnvironment() ? authClient.useSession() : { data: null };
+  const cloudUser = sessionHook?.data?.user || null;
+
+  useEffect(() => {
+    void checkCloudStatus().then((res) => setCloudConfigured(res.cloudConfigured));
+  }, []);
+
+  useEffect(() => {
+    if (!cloudUser) {
+      setSyncStatus('local');
+    } else if (syncStatus === 'local') {
+      setSyncStatus('synced');
+    }
+  }, [cloudUser?.id]);
 
   // Memoized map of resources for fast lookups
   const resourcesMap = useMemo(() => {
@@ -141,14 +169,37 @@ export default function App() {
     };
   }, []);
 
-  // Persistencia con debounce (cubre también las actualizaciones del cronograma).
+  // Persistencia con debounce (local + sincronización en la nube si hay sesión activa).
   useEffect(() => {
     if (!hydratedRef.current || !hasUserEditedRef.current) return;
     const t = window.setTimeout(() => {
       saveProject(project).catch((e) => console.warn('Failed to save project:', e));
-    }, 300);
+      if (cloudConfigured && cloudUser) {
+        setSyncStatus('syncing');
+        const expected = getStoredCloudVersion(project.id);
+        void saveCloudProject(project, resources, expected, false).then((res) => {
+          if (res.ok) setSyncStatus('synced');
+          else if (res.conflict) setSyncStatus('conflict');
+          else setSyncStatus('pending');
+        });
+      }
+    }, 800);
     return () => window.clearTimeout(t);
-  }, [project]);
+  }, [project, cloudConfigured, cloudUser?.id]);
+
+  // Reintentar sincronización pendiente al volver la conexión
+  useEffect(() => {
+    const onOnline = () => {
+      if (cloudConfigured && cloudUser && hasPendingSync()) {
+        const expected = getStoredCloudVersion(project.id);
+        void saveCloudProject(project, resources, expected, false).then((res) => {
+          if (res.ok) setSyncStatus('synced');
+        });
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [cloudConfigured, cloudUser?.id, project, resources]);
 
   // ScheduleCPMView emits normalized activities without coupling the view to the app state.
   useEffect(() => {
@@ -415,6 +466,9 @@ export default function App() {
         hasSelectedConcept={Boolean(selectedConceptId && project.concepts[selectedConceptId])}
         workspaceMode={workspaceMode}
         onToggleWorkspaceMode={handleToggleWorkspaceMode}
+        cloudUserEmail={cloudUser?.email || null}
+        syncStatus={syncStatus}
+        onOpenAccountModal={() => setShowAccountModal(true)}
       />
 
       {/* Main Content Area */}
@@ -550,6 +604,21 @@ export default function App() {
         onClose={() => setShowTemplatesModal(false)}
         resources={resources}
         onSelectProjectTemplate={handleSelectProjectTemplate}
+      />
+
+      <AccountModal
+        isOpen={showAccountModal}
+        onClose={() => setShowAccountModal(false)}
+        cloudConfigured={cloudConfigured}
+        user={cloudUser}
+        syncStatus={syncStatus}
+        onSyncStatusChange={setSyncStatus}
+        currentProject={project}
+        resources={resources}
+        onLoadCloudProject={(cloudProj, cloudRes) => {
+          if (cloudRes.length > 0) handleImportResources(cloudRes);
+          handleUpdateProject(cloudProj);
+        }}
       />
     </div>
   );

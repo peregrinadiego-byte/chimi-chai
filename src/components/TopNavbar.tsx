@@ -19,9 +19,12 @@ import {
   PanelRightOpen,
   ChevronDown,
   ChevronRight,
+  Cloud,
+  User,
 } from 'lucide-react';
 import { Project, WorkspaceMode } from '../types/apu';
 import { getWorkspaceConfig } from '../config/workspaces';
+import { SyncStatus } from '../utils/cloudSync';
 
 export type ActiveTab =
   | 'inicio'
@@ -50,6 +53,9 @@ interface TopNavbarProps {
   hasSelectedConcept: boolean;
   workspaceMode: WorkspaceMode;
   onToggleWorkspaceMode: () => void;
+  cloudUserEmail?: string | null;
+  syncStatus?: SyncStatus;
+  onOpenAccountModal?: () => void;
 }
 
 interface NavItem {
@@ -87,6 +93,9 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   hasSelectedConcept,
   workspaceMode,
   onToggleWorkspaceMode,
+  cloudUserEmail,
+  syncStatus = 'local',
+  onOpenAccountModal,
 }) => {
   const [isModulesCollapsed, setIsModulesCollapsed] = useState(false);
   const [showMoreTools, setShowMoreTools] = useState(false);
@@ -255,6 +264,25 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
               <Download className="w-3.5 h-3.5 text-emerald-600" />
               <span>Excel</span>
             </button>
+
+            {onOpenAccountModal && (
+              <button
+                onClick={onOpenAccountModal}
+                title={cloudUserEmail ? `Sesión: ${cloudUserEmail} (${syncStatus})` : 'Cuenta y sincronización en la nube'}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                  cloudUserEmail
+                    ? syncStatus === 'conflict'
+                      ? 'bg-amber-50 text-amber-800 border-amber-300'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {cloudUserEmail ? <Cloud className="w-3.5 h-3.5" /> : <User className="w-3.5 h-3.5" />}
+                <span className="max-w-[110px] truncate">
+                  {cloudUserEmail ? cloudUserEmail.split('@')[0] : 'Cuenta'}
+                </span>
+              </button>
+            )}
 
             <button
               onClick={onToggleCatalog}

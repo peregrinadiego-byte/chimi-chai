@@ -13,7 +13,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --import tsx/esm tests/schedule.test.ts && node --import tsx/esm tests/phase1.test.ts && node --import tsx/esm tests/phase2.test.ts",
+    "test": "node --import tsx/esm tests/schedule.test.ts && node --import tsx/esm tests/phase1.test.ts && node --import tsx/esm tests/phase2.test.ts && node --import tsx/esm tests/phase4.test.ts",
     "desktop:dev": "npm run build -- --base ./ && electron desktop/main.cjs",
     "desktop:build": "npm run build -- --base ./ && electron-builder",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
@@ -22,8 +22,10 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "better-auth": "^1.7.31",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "pg": "^8.23.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "recharts": "^3.10.1",
@@ -31,6 +33,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
