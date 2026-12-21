@@ -5,8 +5,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    // El repositorio de GitHub se llama chimi-chai.
-    base: '/chimi-chai/',
+    // Vercel: '/', Electron/relativo: './', GitHub Pages: VITE_BASE=/chimi-chai/
+    base: process.env.VITE_BASE ?? (process.env.VERCEL ? '/' : './'),
 
     plugins: [react(), tailwindcss()],
     resolve: {

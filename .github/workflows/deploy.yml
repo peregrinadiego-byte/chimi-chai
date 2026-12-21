@@ -34,6 +34,8 @@ jobs:
 
       - name: Compilar aplicación
         run: npm run build
+        env:
+          VITE_BASE: /chimi-chai/
 
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5

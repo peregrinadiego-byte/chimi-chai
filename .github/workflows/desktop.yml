@@ -18,14 +18,16 @@ jobs:
             target: --linux AppImage deb
           - os: windows-latest
             target: --win nsis
+          - os: macos-latest
+            target: --mac dmg zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
-      - run: npm install --no-save --no-audit --no-fund electron@^39.0.0 electron-builder@^26.0.12
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - run: npm run desktop:build -- ${{ matrix.target }} --publish never
       - uses: actions/upload-artifact@v4
         with:

@@ -5,7 +5,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { Plus, Download, Upload, RotateCcw, Check, Building2 } from 'lucide-react';
-import { Project } from '../types/apu';
+import { Project, Resource } from '../types/apu';
+import { PROJECT_BUNDLE_VERSION, validateAndNormalizeProject } from '../utils/projectValidation';
 import { INITIAL_PROJECT } from '../data/seedData';
 import { downloadFile } from '../utils/exportUtils';
 
@@ -14,6 +15,8 @@ interface ProjectManagerModalProps {
   onClose: () => void;
   currentProject: Project;
   onUpdateProject: (project: Project) => void;
+  resources: Resource[];
+  onImportResources?: (imported: Resource[]) => void;
 }
 
 export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
@@ -21,6 +24,8 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   onClose,
   currentProject,
   onUpdateProject,
+  resources,
+  onImportResources,
 }) => {
   const [name, setName] = useState(currentProject.name);
   const [code, setCode] = useState(currentProject.code);
@@ -71,7 +76,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   };
 
   const handleExportJSON = () => {
-    const jsonStr = JSON.stringify(currentProject, null, 2);
+    const jsonStr = JSON.stringify({ version: PROJECT_BUNDLE_VERSION, exportedAt: new Date().toISOString(), project: currentProject, resources }, null, 2);
     downloadFile(jsonStr, `EZAPU_Proyecto_${currentProject.code}_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
   };
 
@@ -82,20 +87,22 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const imported = JSON.parse(event.target?.result as string) as Project;
-        if (imported.wbs && imported.concepts) {
-          onUpdateProject(imported);
-          setMessage('Proyecto importado correctamente.');
-          onClose();
-          restoreWindowFocus();
-        } else {
-          setMessage('El archivo JSON no tiene una estructura EZ-APU válida.');
+        const result = validateAndNormalizeProject(JSON.parse(event.target?.result as string));
+        if (!result.ok) {
+          setMessage(result.error);
+          return;
         }
+        if (result.resources && result.resources.length > 0) onImportResources?.(result.resources);
+        onUpdateProject(result.project);
+        setMessage('Proyecto importado correctamente.');
+        onClose();
+        restoreWindowFocus();
       } catch (err) {
         setMessage('No fue posible leer el archivo JSON.');
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleResetDemo = () => {

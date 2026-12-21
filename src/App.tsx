@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   ActiveTab,
   TopNavbar
@@ -26,7 +26,8 @@ import { ResourcesView } from './components/ResourcesView';
 import { HonorariosView } from './components/HonorariosView';
 import { TemplateSelectorModal } from './components/TemplateSelectorModal';
 import { GeneratorsView } from './components/GeneratorsView';
-import { loadPersistedProject, saveProject } from './utils/persistence';
+import { loadPersistedProject, loadPersistedResources, saveProject, saveResources } from './utils/persistence';
+import { validateAndNormalizeProject } from './utils/projectValidation';
 
 export default function App() {
   // Load Project from localStorage or default seed
@@ -75,37 +76,52 @@ export default function App() {
     return map;
   }, [resources]);
 
-  // Recalculate project on mount or whenever markup / items change
+  const hasUserEditedRef = useRef(false);
+  const hydratedRef = useRef(false);
+  const resourcesMapRef = useRef(resourcesMap);
+  resourcesMapRef.current = resourcesMap;
+
+  // Recalculate project whenever markup / items change
   const handleUpdateProject = useCallback((updated: Project) => {
-  const recalculated = recalculateProject(updated, resourcesMap);
-  setProject(recalculated);
-
-  try {
-    void saveProject(recalculated);
-  } catch (e) {
-    console.warn('Failed to save project to localStorage:', e);
-  }
-}, [resourcesMap]);
-
-  // Initial recalculation on mount to guarantee fresh numbers
-  useEffect(() => {
-    const freshlyCalculated = recalculateProject(project, resourcesMap);
-    setProject(freshlyCalculated);
+    hasUserEditedRef.current = true;
+    const recalculated = recalculateProject(updated, resourcesMapRef.current);
+    setProject(recalculated);
+    saveProject(recalculated).catch((e) => console.warn('Failed to save project:', e));
   }, []);
 
-  // IndexedDB permite recuperar plantillas grandes que superan la cuota de
-  // localStorage, sin cambiar el arranque rápido de proyectos pequeños.
+  // Hidratación inicial desde IndexedDB (insumos + proyecto) sin pisar ediciones.
   useEffect(() => {
     let cancelled = false;
-    void loadPersistedProject().then((persisted) => {
-      if (!cancelled && persisted && persisted.lastModified !== project.lastModified) {
-        setProject(recalculateProject(persisted, resourcesMap));
-      }
-    });
+    Promise.all([loadPersistedProject(), loadPersistedResources()])
+      .then(([persistedProject, persistedResources]) => {
+        if (cancelled || hasUserEditedRef.current) return;
+        let map = resourcesMapRef.current;
+        if (persistedResources && persistedResources.length > 0) {
+          setResources(persistedResources);
+          map = {};
+          for (const r of persistedResources) map[r.id] = r;
+        }
+        const validated = persistedProject ? validateAndNormalizeProject(persistedProject) : null;
+        const base = validated && validated.ok ? validated.project : project;
+        setProject(recalculateProject(base, map));
+      })
+      .catch((e) => console.warn('Hydration failed:', e))
+      .finally(() => {
+        hydratedRef.current = true;
+      });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Persistencia con debounce (cubre también las actualizaciones del cronograma).
+  useEffect(() => {
+    if (!hydratedRef.current || !hasUserEditedRef.current) return;
+    const t = window.setTimeout(() => {
+      saveProject(project).catch((e) => console.warn('Failed to save project:', e));
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [project]);
 
   // ScheduleCPMView emits normalized activities without coupling the view to the app state.
   useEffect(() => {
@@ -113,6 +129,7 @@ export default function App() {
       const detail = (event as CustomEvent<{ schedule: ScheduleTask[]; startDate?: string; calendarMode?: 'natural' | 'working' }>).detail;
       const schedule = Array.isArray(detail) ? detail : detail?.schedule;
       if (!Array.isArray(schedule)) return;
+      hasUserEditedRef.current = true;
       setProject((current) => {
         const updated = {
           ...current,
@@ -121,7 +138,6 @@ export default function App() {
           scheduleCalendarMode: Array.isArray(detail) ? current.scheduleCalendarMode : detail.calendarMode,
           lastModified: new Date().toISOString(),
         };
-        void saveProject(updated);
         return updated;
       });
     };
@@ -141,25 +157,31 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Save resources to localStorage when updated
-  const handleAddNewResource = (newRes: Resource) => {
-    const updated = [newRes, ...resources];
-    setResources(updated);
-    try {
-      localStorage.setItem('ezapu_master_resources', JSON.stringify(updated));
-    } catch (e) {
-      console.warn('Failed to save resources to localStorage:', e);
-    }
+  // Persistir insumos en IndexedDB + localStorage
+  const handleUpdateResources = (updatedResources: Resource[]) => {
+    hasUserEditedRef.current = true;
+    const nextMap: Record<string, Resource> = {};
+    for (const r of updatedResources) nextMap[r.id] = r;
+    resourcesMapRef.current = nextMap;
+    setResources(updatedResources);
+    saveResources(updatedResources).catch((e) => console.warn('Failed to save resources:', e));
   };
 
-  // Full resources list update
-  const handleUpdateResources = (updatedResources: Resource[]) => {
-    setResources(updatedResources);
-    try {
-      localStorage.setItem('ezapu_master_resources', JSON.stringify(updatedResources));
-    } catch (e) {
-      console.warn('Failed to save resources to localStorage:', e);
-    }
+  const handleAddNewResource = (newRes: Resource) => {
+    handleUpdateResources([newRes, ...resources]);
+  };
+
+  // Fusiona insumos importados por id/code
+  const handleImportResources = (imported: Resource[]) => {
+    const ids = new Set(resources.map((r) => r.id));
+    const codes = new Set(resources.map((r) => r.code));
+    const fresh = imported.filter((r) => !ids.has(r.id) && !codes.has(r.code));
+    if (fresh.length === 0) return;
+    const combined = [...resources, ...fresh];
+    handleUpdateResources(combined);
+    const map: Record<string, Resource> = {};
+    for (const r of combined) map[r.id] = r;
+    resourcesMapRef.current = map;
   };
 
   // Load template base project
@@ -476,6 +498,8 @@ export default function App() {
         onClose={() => setShowProjectsModal(false)}
         currentProject={project}
         onUpdateProject={handleUpdateProject}
+        resources={resources}
+        onImportResources={handleImportResources}
       />
 
       <TemplateSelectorModal

@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "ez-apu-studio",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "main": "desktop/main.cjs",
   "type": "module",
   "description": "Herramienta web y de escritorio para presupuestos y control de obra EZ-APU",
@@ -13,18 +13,15 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --import tsx/esm tests/schedule.test.ts",
+    "test": "node --import tsx/esm tests/schedule.test.ts && node --import tsx/esm tests/phase1.test.ts",
     "desktop:dev": "npm run build -- --base ./ && electron desktop/main.cjs",
     "desktop:build": "npm run build -- --base ./ && electron-builder",
-    "clean": "rm -rf dist server.js",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
-    "dotenv": "^17.2.3",
-    "express": "^4.21.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
@@ -33,7 +30,6 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
-    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -66,6 +62,13 @@
     "win": {
       "target": [
         "nsis"
+      ]
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
       ]
     }
   }

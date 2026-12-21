@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { Project, GeneratorSheet, GeneratorRow, MatrixConcept } from '../types/apu';
 import { formatCurrency } from '../utils/calculations';
+import { calculateGeneratorRowSubtotal, escapeCsvCell, getGeneratorTemplateLabel } from '../utils/generatorCalculations';
 
 interface GeneratorsViewProps {
   project: Project;
@@ -32,7 +33,18 @@ interface GeneratorsViewProps {
   onSelectConcept?: (conceptId: string) => void;
 }
 
-const GENERATORS_TEMPLATE_NAME = 'NUMEROS_GENERADORES-ALTATA_GAMBOA_RUELAS';
+
+function findChapterName(nodes: any[], conceptId: string, chapter = ''): string {
+  for (const n of nodes || []) {
+    const current = n.type === 'chapter' ? n.name : chapter;
+    if (n.conceptId === conceptId) return current;
+    if (n.children) {
+      const found = findChapterName(n.children, conceptId, current);
+      if (found) return found;
+    }
+  }
+  return '';
+}
 
 export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
   project,
@@ -61,6 +73,13 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
 
   const activeConcept = project.concepts[activeConceptId] || conceptsList[0];
 
+  const [statusMessage, setStatusMessage] = useState('');
+  useEffect(() => {
+    if (!statusMessage) return;
+    const t = window.setTimeout(() => setStatusMessage(''), 4000);
+    return () => window.clearTimeout(t);
+  }, [statusMessage]);
+
   // Find or initialize generator sheet for the active concept
   const currentSheet: GeneratorSheet = useMemo(() => {
     if (!activeConcept) {
@@ -70,17 +89,17 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
         conceptCode: '',
         conceptDescription: '',
         unit: 'M2',
-        partida: 'PRELIMINARES',
-        contratista: 'Luis Alberto Gamboa Ruelas',
-        direccion: project.location || 'Altata, Navolato, Sinaloa.',
-        obraNombre: project.name || 'Casa Altata',
-        clienteNombre: project.client || 'Cliente Particular',
+        partida: 'GENERAL',
+        contratista: '',
+        direccion: project.location || '',
+        obraNombre: project.name || '',
+        clienteNombre: project.client || '',
         fecha: project.date || new Date().toISOString().slice(0, 10),
         rows: [],
         totalVolume: 0,
-        responsableEmpresa: 'Arq. Luis Diego Peregrina García',
-        responsableContratante: 'Supervisión de Obra',
-        templateName: GENERATORS_TEMPLATE_NAME,
+        responsableEmpresa: '',
+        responsableContratante: '',
+        templateName: 'GENERADOR',
       };
     }
 
@@ -97,57 +116,28 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
         obraNombre: project.name || saved.obraNombre,
         clienteNombre: project.client || saved.clienteNombre,
         direccion: project.location || saved.direccion,
-        templateName: saved.templateName || GENERATORS_TEMPLATE_NAME,
+        templateName: saved.templateName || 'GENERADOR',
       };
     }
 
-    // Default template rows inspired by ALTATA_GAMBOA_RUELAS
-    const defaultRows: GeneratorRow[] = [
-      {
-        id: `row_1`,
-        eje: 'A-G',
-        tramoDesde: '1',
-        tramoHasta: '9',
-        largo: 16.0,
-        ancho: 7.5,
-        alto: 1.0,
-        piezas: 1,
-        subtotal: 120.0,
-        observaciones: 'Tramo principal de desplante',
-      },
-      {
-        id: `row_2`,
-        eje: '1-4',
-        tramoDesde: 'A',
-        tramoHasta: 'C',
-        largo: 4.5,
-        ancho: 3.2,
-        alto: 1.0,
-        piezas: 1,
-        subtotal: 14.4,
-        observaciones: 'Área posterior',
-      },
-    ];
-
-    const total = defaultRows.reduce((sum, r) => sum + r.subtotal, 0);
-
+    // Ficha nueva: vacía, con encabezado heredado del proyecto.
     return {
       id: `gen_${activeConcept.id}`,
       conceptId: activeConcept.id,
       conceptCode: activeConcept.code,
       conceptDescription: activeConcept.description,
       unit: activeConcept.unit,
-      partida: 'PRELIMINARES Y CIMENTACIÓN',
-      contratista: 'Luis Alberto Gamboa Ruelas',
-      direccion: project.location || 'Altata, Navolato, Sinaloa.',
-      obraNombre: project.name || 'Casa Altata',
-      clienteNombre: project.client || 'Dependencia / Contratante',
+      partida: findChapterName(project.wbs, activeConcept.id) || 'GENERAL',
+      contratista: '',
+      direccion: project.location || '',
+      obraNombre: project.name || '',
+      clienteNombre: project.client || '',
       fecha: project.date || new Date().toISOString().slice(0, 10),
-      rows: defaultRows,
-      totalVolume: total,
-      responsableEmpresa: 'Arq. Luis Diego Peregrina García',
-      responsableContratante: 'Supervisión de Obra / Cliente',
-      templateName: GENERATORS_TEMPLATE_NAME,
+      rows: [],
+      totalVolume: 0,
+      responsableEmpresa: '',
+      responsableContratante: '',
+      templateName: 'GENERADOR',
     };
   }, [activeConcept, project.generators, project.name, project.client, project.location, project.date]);
 
@@ -177,11 +167,11 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
       eje: 'EJE',
       tramoDesde: '1',
       tramoHasta: '2',
-      largo: 1.0,
-      ancho: 1.0,
-      alto: 1.0,
+      largo: 0,
+      ancho: 0,
+      alto: 0,
       piezas: 1,
-      subtotal: 1.0,
+      subtotal: 0,
       observaciones: '',
     };
     handleUpdateSheet({
@@ -196,25 +186,14 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
       if (row.id !== rowId) return row;
       const updated = { ...row, [field]: val };
 
-      // Recompute subtotal
-      const largo = Number(field === 'largo' ? val : updated.largo) || 0;
-      const ancho = Number(field === 'ancho' ? val : updated.ancho) || 0;
-      const alto = Number(field === 'alto' ? val : updated.alto) || 0;
-      const piezas = Number(field === 'piezas' ? val : updated.piezas) || 1;
+      const subtotal = calculateGeneratorRowSubtotal(currentSheet.unit, {
+        largo: Number(updated.largo),
+        ancho: Number(updated.ancho),
+        alto: Number(updated.alto),
+        piezas: Number(updated.piezas),
+      });
 
-      let subtotal = 0;
-      const unitUpper = (currentSheet.unit || '').toUpperCase();
-      if (unitUpper === 'M3') {
-        subtotal = largo * ancho * alto * piezas;
-      } else if (unitUpper === 'M2') {
-        subtotal = largo * ancho * (alto || 1) * piezas;
-      } else if (unitUpper === 'M' || unitUpper === 'ML') {
-        subtotal = largo * piezas;
-      } else {
-        subtotal = piezas * (largo || 1);
-      }
-
-      updated.subtotal = Number(subtotal.toFixed(3));
+      updated.subtotal = subtotal;
       return updated;
     });
 
@@ -235,6 +214,10 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
   // Link volume directly to concept in budget
   const handleLinkVolumeToBudget = () => {
     if (!activeConcept) return;
+    if (currentSheet.rows.length === 0 || currentSheet.totalVolume <= 0) {
+      setStatusMessage('Captura al menos una fila con medidas antes de vincular al presupuesto.');
+      return;
+    }
 
     const roundedVolume = Number(currentSheet.totalVolume.toFixed(3));
     const updatedConcept: MatrixConcept = {
@@ -273,28 +256,26 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
       },
     });
 
-    alert(
-      `¡Volumen vinculado con éxito!\n\nEl concepto "${activeConcept.code}" ahora tiene una cantidad de ${roundedVolume} ${activeConcept.unit} en el presupuesto WBS.`
-    );
+    setStatusMessage(`Volumen vinculado: ${activeConcept.code} = ${roundedVolume} ${activeConcept.unit}.`);
   };
 
   // Export current sheet to CSV
   const handleExportCSV = () => {
+    const c = escapeCsvCell;
     const lines = [
-      `"NÚMEROS GENERADORES DE OBRA - FORMATO OFICIAL"`,
-      `"Obra:","${project.name}","Contratista:","${currentSheet.contratista}"`,
-      `"Cliente:","${project.client}","Ubicación:","${currentSheet.direccion}"`,
-      `"Fecha:","${currentSheet.fecha}","Clave Concepto:","${activeConcept?.code || ''}"`,
-      `"Concepto:","${(activeConcept?.description || '').replace(/"/g, '""')}"`,
-      `"Unidad:","${currentSheet.unit}"`,
+      c('NÚMEROS GENERADORES DE OBRA'),
+      [c('Obra:'), c(project.name), c('Contratista:'), c(currentSheet.contratista)].join(','),
+      [c('Cliente:'), c(project.client), c('Ubicación:'), c(currentSheet.direccion)].join(','),
+      [c('Fecha:'), c(currentSheet.fecha), c('Clave Concepto:'), c(activeConcept?.code || '')].join(','),
+      [c('Concepto:'), c(activeConcept?.description || '')].join(','),
+      [c('Unidad:'), c(currentSheet.unit)].join(','),
       '',
-      `"Eje","Tramo Desde","Tramo Hasta","Largo","Ancho","Alto","Pzas","Total (${currentSheet.unit})","Observaciones"`,
-      ...currentSheet.rows.map(
-        (r) =>
-          `"${r.eje}","${r.tramoDesde}","${r.tramoHasta}","${r.largo}","${r.ancho}","${r.alto}","${r.piezas}","${r.subtotal}","${(r.observaciones || '').replace(/"/g, '""')}"`
+      ['Eje', 'Tramo Desde', 'Tramo Hasta', 'Largo', 'Ancho', 'Alto', 'Pzas', `Total (${currentSheet.unit})`, 'Observaciones'].map(c).join(','),
+      ...currentSheet.rows.map((r) =>
+        [r.eje, r.tramoDesde, r.tramoHasta, r.largo, r.ancho, r.alto, r.piezas, r.subtotal, r.observaciones || ''].map(c).join(',')
       ),
       '',
-      `"","","","","","TOTAL VOLUMEN GENERADO:","","${currentSheet.totalVolume}","${currentSheet.unit}"`,
+      ['', '', '', '', '', c('TOTAL VOLUMEN GENERADO:'), '', c(currentSheet.totalVolume), c(currentSheet.unit)].join(','),
     ];
 
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -304,13 +285,19 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
     // Se conserva el nombre institucional como base y se agrega el concepto
     // para que cada ficha quede identificada al descargarse.
     const safeConcept = (activeConcept?.code || 'CONCEPTO').replace(/[^a-zA-Z0-9_-]+/g, '_');
-    a.download = `${GENERATORS_TEMPLATE_NAME}_${safeConcept}.csv`;
+    const safeProject = (project.code || 'OBRA').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    a.download = `Generador_${safeProject}_${safeConcept}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   return (
     <div className="flex-1 flex flex-col bg-slate-100 overflow-hidden">
+      {statusMessage && (
+        <div role="status" className="bg-emerald-50 border-b border-emerald-200 px-6 py-2 text-xs text-emerald-800">
+          {statusMessage}
+        </div>
+      )}
       {/* Top Header */}
       <div className="bg-white border-b border-slate-200 px-6 py-3.5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -324,7 +311,7 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
                   Números Generadores & Ficha de Volúmenes
                 </h1>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
-                  PLANTILLA: ALTATA_GAMBOA_RUELAS
+                  {getGeneratorTemplateLabel(currentSheet.unit)}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
@@ -412,10 +399,10 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
           </div>
         </div>
 
-        {/* Right Generator Sheet (Exact Altata Gamboa Ruelas Layout) */}
+        {/* Right Generator Sheet  */}
         <div className="flex-1 overflow-y-auto p-6 flex flex-col items-center">
           <div className="bg-white border border-slate-300 shadow-sm rounded-lg w-full max-w-5xl p-8 space-y-4 text-slate-800">
-            {/* Header Box (Altata Gamboa Ruelas Style) */}
+            {/* Header Box  */}
             <div className="border-2 border-slate-800 p-4 rounded-md space-y-3">
               <div className="flex items-center justify-between border-b-2 border-slate-800 pb-2">
                 <div className="flex items-center gap-2">
@@ -500,7 +487,7 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
               </div>
             </div>
 
-            {/* Calculations Table (Altata Gamboa Ruelas Columns) */}
+            {/* Calculations Table  */}
             <div className="border border-slate-300 rounded-md overflow-hidden">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -642,7 +629,7 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
               </div>
             </div>
 
-            {/* Signature Block (Altata Gamboa Ruelas Style) */}
+            {/* Signature Block  */}
             <div className="grid grid-cols-2 gap-12 pt-8 text-center text-xs">
               <div className="space-y-1">
                 <div className="border-b border-slate-800 pb-8 font-semibold text-slate-800">
