@@ -1,5 +1,5 @@
-import { getAuth, notConfiguredResponse } from '../_lib/auth';
-import { isCloudConfigured } from '../_lib/db';
+import { getAuth, notConfiguredResponse } from './_lib/auth.js';
+import { isCloudConfigured } from './_lib/db.js';
 
 async function handle(request: Request): Promise<Response> {
   if (!isCloudConfigured()) return notConfiguredResponse();

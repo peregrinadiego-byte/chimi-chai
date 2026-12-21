@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth';
-import { getPool, isCloudConfigured } from './db';
+import { getPool, isCloudConfigured } from './db.js';
 
 function createAuth() {
   const baseURL =

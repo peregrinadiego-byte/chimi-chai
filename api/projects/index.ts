@@ -1,5 +1,5 @@
-import { getAuth, notConfiguredResponse } from '../_lib/auth';
-import { ensureProjectsTable, getPool, isCloudConfigured } from '../_lib/db';
+import { getAuth, notConfiguredResponse } from '../_lib/auth.js';
+import { ensureProjectsTable, getPool, isCloudConfigured } from '../_lib/db.js';
 
 export async function GET(request: Request): Promise<Response> {
   if (!isCloudConfigured()) return notConfiguredResponse();
