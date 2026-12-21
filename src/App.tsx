@@ -503,6 +503,10 @@ export default function App() {
               onUpdateProject={handleUpdateProject}
               onAddConceptToChapter={handleAddConceptToChapter}
               currency={project.currency}
+              onNavigateToConceptTab={(conceptId, tab) => {
+                setSelectedConceptId(conceptId);
+                setActiveTab(tab);
+              }}
             />
           )}
 

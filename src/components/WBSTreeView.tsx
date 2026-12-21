@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Folder,
   FolderOpen,
@@ -18,10 +18,15 @@ import {
   TrendingUp,
   Layers,
   Sparkles,
-  ArrowDownToLine
+  ArrowDownToLine,
+  ShieldCheck,
+  AlertTriangle,
+  Upload,
 } from 'lucide-react';
 import { MatrixConcept, Project, Resource, WBSNode } from '../types/apu';
 import { formatCurrency, formatNumber, getBudgetTotals } from '../utils/calculations';
+import { validateBoq } from '../utils/boqValidation';
+import { BoqImportModal } from './BoqImportModal';
 
 interface WBSTreeViewProps {
   project: Project;
@@ -30,6 +35,7 @@ interface WBSTreeViewProps {
   onUpdateProject: (updated: Project) => void;
   onAddConceptToChapter: (chapterId: string, resourceOrConcept?: Resource) => void;
   currency: string;
+  onNavigateToConceptTab?: (conceptId: string, tab: 'wbs' | 'apu' | 'generators') => void;
 }
 
 export const WBSTreeView: React.FC<WBSTreeViewProps> = ({
@@ -39,8 +45,12 @@ export const WBSTreeView: React.FC<WBSTreeViewProps> = ({
   onUpdateProject,
   onAddConceptToChapter,
   currency,
+  onNavigateToConceptTab,
 }) => {
   const totals = getBudgetTotals(project);
+  const boqReport = useMemo(() => validateBoq(project), [project]);
+  const [showValidationPanel, setShowValidationPanel] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editQty, setEditQty] = useState('');
@@ -270,7 +280,40 @@ export const WBSTreeView: React.FC<WBSTreeViewProps> = ({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setShowValidationPanel((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors ${
+                boqReport.summary.errors > 0
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                  : boqReport.summary.warnings > 0
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+              }`}
+              title="Revisar reglas de validación BOQ"
+            >
+              {boqReport.summary.errors > 0 ? (
+                <AlertTriangle className="w-3.5 h-3.5" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5" />
+              )}
+              <span>
+                Salud BOQ: {boqReport.summary.score}%
+                {boqReport.summary.errors > 0 ? ` (${boqReport.summary.errors} err.)` : ''}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+              title="Importar cuantificación desde CSV, Excel o tablas BIM/IFC"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Importar CSV / BIM
+            </button>
+
             <button
               onClick={handleAddChapter}
               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors shadow-xs"
@@ -280,6 +323,67 @@ export const WBSTreeView: React.FC<WBSTreeViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* BOQ Validation Diagnostics Panel */}
+        {showValidationPanel && (
+          <div className="p-3.5 bg-slate-50 border-b border-slate-200 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-800">
+                Diagnóstico BOQ — {boqReport.summary.errors} errores · {boqReport.summary.warnings} avisos · {boqReport.summary.infos} notas
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowValidationPanel(false)}
+                className="text-slate-400 hover:text-slate-600 text-xs"
+              >
+                Ocultar
+              </button>
+            </div>
+            {boqReport.issues.length === 0 ? (
+              <p className="text-emerald-700 font-medium">
+                ¡Sin hallazgos! Todos los conceptos tienen unidad, cantidad y precio unitario.
+              </p>
+            ) : (
+              <div className="max-h-48 overflow-y-auto divide-y divide-slate-200 bg-white rounded-lg border border-slate-200">
+                {boqReport.issues.map((issue) => (
+                  <div key={issue.id} className="p-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span
+                        className={`inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded mr-1.5 ${
+                          issue.severity === 'error'
+                            ? 'bg-rose-100 text-rose-700'
+                            : issue.severity === 'warning'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-blue-100 text-blue-700'
+                        }`}
+                      >
+                        {issue.severity}
+                      </span>
+                      <strong className="text-slate-800">{issue.title}</strong>
+                      <span className="text-slate-500 ml-1.5">{issue.detail}</span>
+                    </div>
+                    {issue.conceptId && issue.targetTab && onNavigateToConceptTab && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToConceptTab(issue.conceptId!, issue.targetTab!)}
+                        className="px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded shrink-0"
+                      >
+                        Corregir
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <BoqImportModal
+          isOpen={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          project={project}
+          onUpdateProject={onUpdateProject}
+        />
 
         {/* Tree Table Header */}
         <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-slate-100/70 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
