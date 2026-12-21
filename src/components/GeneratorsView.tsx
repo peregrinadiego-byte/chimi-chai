@@ -62,6 +62,7 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
   project,
   onUpdateProject,
   selectedConceptId,
+  onSelectConcept,
   workspaceMode = 'guided',
 }) => {
   const workspace = getWorkspaceConfig(project.discipline);
@@ -76,7 +77,14 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
     if (selectedConceptId && project.concepts[selectedConceptId]) {
       setActiveConceptId(selectedConceptId);
     }
-  }, [selectedConceptId, project.concepts]);
+  }, [selectedConceptId]);
+
+  useEffect(() => {
+    if (activeConceptId && project.concepts[activeConceptId]) return;
+    if (conceptsList.length > 0) {
+      setActiveConceptId(conceptsList[0].id);
+    }
+  }, [activeConceptId, project.id, conceptsList.length]);
 
   const activeConcept = project.concepts[activeConceptId] || conceptsList[0];
 
@@ -442,7 +450,10 @@ export const GeneratorsView: React.FC<GeneratorsViewProps> = ({
                 return (
                   <button
                     key={c.id}
-                    onClick={() => setActiveConceptId(c.id)}
+                    onClick={() => {
+                      setActiveConceptId(c.id);
+                      onSelectConcept?.(c.id);
+                    }}
                     className={`w-full text-left p-2.5 rounded-lg border text-xs transition-colors ${
                       isSelected
                         ? 'bg-blue-50 border-blue-300 text-blue-900 shadow-2xs font-medium'

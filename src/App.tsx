@@ -527,7 +527,7 @@ export default function App() {
               project={project}
               onUpdateProject={handleUpdateProject}
               selectedConceptId={selectedConceptId}
-              onSelectConcept={handleSelectConcept}
+              onSelectConcept={setSelectedConceptId}
               workspaceMode={workspaceMode}
             />
           )}
